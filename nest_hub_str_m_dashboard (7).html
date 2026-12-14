@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nest Hub Strøm-Dashboard</title>
+    <!-- Tailwind CSS til responsivt layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter for tydelig læsbarhed -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        hubBg: '#0f1115',
+                        hubCard: '#181b22',
+                        hubBorder: '#2a2f3a',
+                        hubHover: '#222630',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0f1115;
+            color: #f3f4f6;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Sikrer at modalen altid er skjult når den er lukket */
+        #settingsModal.is-closed {
+            display: none !important;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 10px;
+            cursor: pointer;
+            background: #2a2f3a;
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+            border: 2px solid #ffffff;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        .live-dot {
+            animation: pulse-dot 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col justify-between p-3 sm:p-4 max-w-[1280px] mx-auto">
+
+    <!-- ==================== 1. TOP-BAR ==================== -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 shrink-0">
+        <div class="flex items-baseline gap-3">
+            <div id="clockDisplay" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white tabular-nums">--:--</div>
+            <div id="dateDisplay" class="text-sm sm:text-base font-medium text-gray-400 capitalize">Indlæser dato...</div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-hubCard border border-hubBorder text-xs font-medium text-gray-300">
+                <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+                <span id="apiStatusText">Live DK1 spot</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-hubCard border border-hubBorder text-xs sm:text-sm font-bold text-white shadow-sm">
+                <svg class="w-4 h-4 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+                <span>Odense · Vores Elnet</span>
+            </div>
+
+            <div id="tariffPeriodBadge" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                Højlast
+            </div>
+
+            <button type="button" id="btnOpenSettings" aria-label="Indstillinger" class="p-2.5 sm:p-3 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-gray-200 transition-colors active:scale-95 cursor-pointer">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+            </button>
+
+            <button type="button" id="btnFullscreen" aria-label="Fuld skærm" class="flex items-center gap-1.5 px-3 py-2.5 sm:py-3 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-gray-200 text-xs sm:text-sm font-semibold transition-colors active:scale-95 cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                </svg>
+                <span class="hidden md:inline">Fuld skærm</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== 2 & 3. HOVEDSEKTION ==================== -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 flex-1 min-h-0 my-1">
+
+        <!-- VENSTRE HOVEDKORT: LIGE NU -->
+        <section class="lg:col-span-5 bg-hubCard border border-hubBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-lg">
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-5 h-5 text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path>
+                        </svg>
+                        <h2 class="text-base sm:text-lg font-bold text-gray-200 uppercase tracking-wider">Lige nu</h2>
+                    </div>
+                    <span id="loadLevelBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        Lavt forbrug
+                    </span>
+                </div>
+
+                <div class="flex items-baseline justify-between mt-2 sm:mt-3">
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="currentWattDisplay" class="text-5xl sm:text-6xl font-extrabold text-white tracking-tight tabular-nums">840</span>
+                        <span class="text-xl sm:text-2xl font-bold text-gray-400">W</span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-xs text-gray-400 font-medium">Løbende udgift</div>
+                        <div id="hourlyCostDisplay" class="text-xl sm:text-2xl font-bold text-amber-400 tabular-nums">1,95 kr/t</div>
+                    </div>
+                </div>
+
+                <div class="mt-3 sm:mt-4">
+                    <div class="w-full h-4 bg-hubBg rounded-full overflow-hidden border border-hubBorder p-0.5">
+                        <div id="wattProgressBar" class="h-full rounded-full transition-all duration-500 bg-emerald-500" style="width: 17%;"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-medium text-gray-500 mt-1">
+                        <span>0 W</span>
+                        <span>1.500 W</span>
+                        <span>3.000 W</span>
+                        <span>5.000+ W</span>
+                    </div>
+                </div>
+
+                <div id="currentPriceBreakdownLine" class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-hubBg/80 border border-hubBorder/70 text-[11px] text-gray-300 flex items-center justify-between gap-2 truncate">
+                    <span>Indlæser prisopdeling...</span>
+                </div>
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-hubBorder/80">
+                <div class="flex items-center justify-between mb-2">
+                    <span id="controlModeLabel" class="text-xs font-semibold text-gray-300">Live-simulering (husstand)</span>
+                    <button type="button" id="toggleSimBtn" class="relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-blue-600 focus:outline-none cursor-pointer" role="switch" aria-checked="true">
+                        <span id="toggleSimKnob" class="inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-6 shadow"></span>
+                    </button>
+                </div>
+
+                <input id="wattSlider" type="range" min="100" max="5000" step="50" value="840" class="w-full">
+
+                <div class="flex justify-between gap-1.5 mt-2">
+                    <button type="button" data-preset-watt="320" class="preset-watt-btn flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95 cursor-pointer">
+                        Standby (320W)
+                    </button>
+                    <button type="button" data-preset-watt="1450" class="preset-watt-btn flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95 cursor-pointer">
+                        Opvask (1,4kW)
+                    </button>
+                    <button type="button" data-preset-watt="3200" class="preset-watt-btn flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95 cursor-pointer">
+                        Ovn + Kog (3,2kW)
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- HØJRE HOVEDKORT: ELPRIS LIGE NU & 24-TIMERS GRAF -->
+        <section class="lg:col-span-7 bg-hubCard border border-hubBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-lg">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-base sm:text-lg font-bold text-gray-200 uppercase tracking-wider">Odense elpris</h2>
+                        <span id="priceTypeTag" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                            Inkl. Vores Elnet & moms
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="currentPriceDisplay" class="text-4xl sm:text-5xl font-extrabold text-white tracking-tight tabular-nums">--,--</span>
+                        <span class="text-base sm:text-lg font-bold text-gray-400">kr./kWh</span>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 sm:gap-3">
+                    <div class="bg-hubBg border border-hubBorder rounded-xl px-3 py-2 text-right">
+                        <div class="text-[11px] font-semibold text-emerald-400 uppercase">Billigst i dag</div>
+                        <div id="cheapestHourDisplay" class="text-sm sm:text-base font-bold text-white tabular-nums">--:-- (--- kr)</div>
+                    </div>
+                    <div class="bg-hubBg border border-hubBorder rounded-xl px-3 py-2 text-right">
+                        <div class="text-[11px] font-semibold text-rose-400 uppercase">Dyrest i dag</div>
+                        <div id="expensiveHourDisplay" class="text-sm sm:text-base font-bold text-white tabular-nums">--:-- (--- kr)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 flex-1 flex flex-col justify-end min-h-[145px]">
+                <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-gray-400 mb-1.5">
+                    <span id="selectedBarInfo" class="font-medium text-gray-300 truncate">Tryk på en søjle for prisopdeling</span>
+                    <div class="flex items-center gap-2.5 text-[11px] shrink-0">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Lavlast</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span> Højlast</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Spids 17–21</span>
+                    </div>
+                </div>
+
+                <div id="hourlyChartContainer" class="grid gap-1 sm:gap-1.5 items-end h-32 sm:h-36 pt-4 pb-1 px-1 bg-hubBg/60 rounded-xl border border-hubBorder/60" style="grid-template-columns: repeat(24, minmax(0, 1fr));"></div>
+
+                <div class="flex justify-between text-[11px] font-semibold text-gray-400 mt-1.5 px-1 tabular-nums">
+                    <span>00</span>
+                    <span>04</span>
+                    <span>08</span>
+                    <span>12</span>
+                    <span>16</span>
+                    <span>20</span>
+                    <span>23</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== 4. BUND-KORT ==================== -->
+    <footer class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 shrink-0 pt-1">
+        <div class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex items-center justify-between shadow">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-gray-400">I dag</div>
+                <div class="flex items-baseline gap-2 mt-0.5">
+                    <span id="todayKwhDisplay" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">11,4</span>
+                    <span class="text-sm font-bold text-gray-400">kWh</span>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-xs font-medium text-gray-400">Estimeret pris</div>
+                <div id="todayCostDisplay" class="text-xl sm:text-2xl font-bold text-sky-400 tabular-nums mt-0.5">26,45 kr.</div>
+            </div>
+        </div>
+
+        <div class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex flex-col justify-center shadow">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-gray-400">Denne måned</div>
+                    <div class="flex items-baseline gap-2 mt-0.5">
+                        <span id="monthKwhDisplay" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">168</span>
+                        <span class="text-sm font-bold text-gray-400">kWh</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div id="monthCostDisplay" class="text-lg sm:text-xl font-bold text-gray-200 tabular-nums">389 kr.</div>
+                    <div id="monthBudgetLabel" class="text-[11px] font-medium text-gray-400">Mål: 350 kWh</div>
+                </div>
+            </div>
+            <div class="w-full h-1.5 bg-hubBg rounded-full overflow-hidden mt-2">
+                <div id="monthBudgetBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 48%;"></div>
+            </div>
+        </div>
+
+        <div id="adviceCard" class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex items-center gap-3 shadow transition-colors">
+            <div id="adviceIconWrapper" class="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <div id="adviceTitle" class="text-xs font-bold uppercase tracking-wider text-emerald-400">Anbefaling</div>
+                <div id="adviceText" class="text-xs sm:text-sm font-semibold text-gray-100 leading-snug mt-0.5 line-clamp-2">
+                    Analyserer bedste tidspunkt for dit forbrug...
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ==================== 5. INDSTILLINGER (ALTID LUKKET VED START) ==================== -->
+    <div id="settingsModal" class="is-closed fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div id="settingsDialogBox" class="bg-hubCard border border-hubBorder rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-hubBorder pb-3 mb-4">
+                <h3 class="text-xl font-bold text-white">Indstillinger</h3>
+                <button type="button" id="btnCloseSettingsTop" class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                    <span>Luk / Tilbage</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1">Visning af elpris</label>
+                        <select id="settingPriceMode" class="w-full bg-hubBg border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white">
+                            <option value="total">Samlet pris (Spot + Vores Elnet + afgift)</option>
+                            <option value="spot">Kun DK1 spotpris (inkl. moms)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1">Vores Elnet sæson</label>
+                        <select id="settingSeasonMode" class="w-full bg-hubBg border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white">
+                            <option value="auto">Auto (Vinter okt–mar / Sommer apr–sep)</option>
+                            <option value="winter">Vintertarif</option>
+                            <option value="summer">Sommertarif</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1">I dag (kWh)</label>
+                        <input id="settingTodayKwh" type="number" step="0.1" min="0" value="11.4" class="w-full bg-hubBg border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1">Denne måned (kWh)</label>
+                        <input id="settingMonthKwh" type="number" step="1" min="0" value="168" class="w-full bg-hubBg border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1">Mål (kWh)</label>
+                        <input id="settingMonthBudget" type="number" step="10" min="10" value="350" class="w-full bg-hubBg border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white">
+                    </div>
+                </div>
+
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-3.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-semibold text-gray-200">Upload CSV fra Min OK / Eloverblik.dk</div>
+                            <div class="text-[11px] text-gray-400">Opdaterer automatisk dagens og månedens kWh</div>
+                        </div>
+                        <label class="cursor-pointer inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-xs font-bold text-gray-200 transition shrink-0">
+                            <span>Vælg CSV-fil</span>
+                            <input id="csvFileInput" type="file" accept=".csv,.txt" class="hidden">
+                        </label>
+                    </div>
+                    <div id="csvFeedback" class="mt-2 text-xs text-emerald-400 hidden"></div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-hubBorder">
+                <span id="selfTestStatus" class="text-[11px] font-semibold text-emerald-400">Selvtest: Klar</span>
+                <div class="flex items-center gap-2.5">
+                    <button type="button" id="btnCancelSettings" class="px-4 py-2.5 rounded-xl bg-hubBg hover:bg-hubHover border border-hubBorder text-sm font-semibold text-gray-300 transition cursor-pointer">
+                        Annuller
+                    </button>
+                    <button type="button" id="btnSaveSettings" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-bold text-white shadow-lg transition cursor-pointer">
+                        Gem ændringer
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            currentWatt: 840,
+            isSimulating: true,
+            priceMode: 'total',
+            seasonMode: 'auto',
+            todayKwh: 11.4,
+            monthKwh: 168,
+            monthBudgetKwh: 350,
+            selectedBarHour: null,
+            hourlySpotDkk: [],
+            hourlyTotalDkk: []
+        };
+
+        function formatDk(num, decimals = 2) {
+            return Number(num || 0).toLocaleString('da-DK', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function getTariffForHour(hour) {
+            const month = new Date().getMonth() + 1;
+            const isWinter = state.seasonMode === 'winter'
+                ? true
+                : state.seasonMode === 'summer'
+                    ? false
+                    : (month >= 10 || month <= 3);
+
+            let periodName = 'Højlast';
+            let netDkk = 0.288;
+
+            if (hour >= 0 && hour < 6) {
+                periodName = 'Lavlast';
+                netDkk = 0.096;
+            } else if (hour >= 17 && hour < 21) {
+                periodName = 'Spidslast';
+                netDkk = isWinter ? 0.865 : 0.375;
+            } else {
+                periodName = 'Højlast';
+                netDkk = isWinter ? 0.288 : 0.144;
+            }
+
+            const energinetDkk = 0.144;
+            const taxDkk = 0.010;
+            return {
+                periodName,
+                netDkk,
+                energinetDkk,
+                taxDkk,
+                fixedDkk: netDkk + energinetDkk + taxDkk
+            };
+        }
+
+        function recalcPrices() {
+            state.hourlyTotalDkk = state.hourlySpotDkk.map((spot, h) => {
+                if (state.priceMode === 'spot') return spot;
+                return spot + getTariffForHour(h).fixedDkk;
+            });
+        }
+
+        async function loadPrices() {
+            const dot = document.getElementById('apiStatusDot');
+            const statusText = document.getElementById('apiStatusText');
+            try {
+                const now = new Date();
+                const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+                const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+                const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const url = `https://api.energidataservice.dk/dataset/Elspotprices?start=${fmt(start)}&end=${fmt(end)}&filter=%7B%22PriceArea%22:[%22DK1%22]%7D&sort=HourDK%20ASC`;
+
+                const res = await fetch(url);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const json = await res.json();
+                if (!json.records || !json.records.length) throw new Error('Tomt datasæt');
+
+                const spots = new Array(24).fill(0.65);
+                json.records.forEach((rec) => {
+                    const h = new Date(rec.HourDK).getHours();
+                    if (h >= 0 && h < 24 && typeof rec.SpotPriceDKK === 'number') {
+                        spots[h] = (rec.SpotPriceDKK / 1000) * 1.25;
+                    }
+                });
+                state.hourlySpotDkk = spots;
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot';
+                if (statusText) statusText.textContent = 'Live DK1 spot';
+            } catch (e) {
+                state.hourlySpotDkk = [
+                    0.48, 0.44, 0.41, 0.39, 0.42, 0.55,
+                    0.78, 0.96, 0.92, 0.81, 0.72, 0.65,
+                    0.59, 0.56, 0.61, 0.74, 0.98, 1.38,
+                    1.49, 1.32, 1.05, 0.84, 0.68, 0.54
+                ];
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (statusText) statusText.textContent = 'DK1 profil';
+            }
+
+            recalcPrices();
+            renderChart();
+            updatePowerUI();
+        }
+
+        function renderChart() {
+            const container = document.getElementById('hourlyChartContainer');
+            if (!container || state.hourlyTotalDkk.length !== 24) return;
+
+            const currentHour = new Date().getHours();
+            const prices = state.hourlyTotalDkk;
+            const maxVal = Math.max(...prices, 0.5);
+
+            let minIdx = 0;
+            let maxIdx = 0;
+            prices.forEach((p, idx) => {
+                if (p < prices[minIdx]) minIdx = idx;
+                if (p > prices[maxIdx]) maxIdx = idx;
+            });
+
+            const pad = (h) => String(h).padStart(2, '0') + ':00';
+            document.getElementById('cheapestHourDisplay').textContent = `${pad(minIdx)} (${formatDk(prices[minIdx], 2)} kr)`;
+            document.getElementById('expensiveHourDisplay').textContent = `${pad(maxIdx)} (${formatDk(prices[maxIdx], 2)} kr)`;
+
+            const nowPrice = prices[currentHour] || 0;
+            const tariff = getTariffForHour(currentHour);
+            document.getElementById('currentPriceDisplay').textContent = formatDk(nowPrice, 2);
+            document.getElementById('priceTypeTag').textContent = state.priceMode === 'spot'
+                ? 'Ren DK1 spotpris inkl. moms'
+                : 'Inkl. Vores Elnet & afgift';
+
+            const badge = document.getElementById('tariffPeriodBadge');
+            badge.textContent = tariff.periodName;
+            if (tariff.periodName === 'Lavlast') {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+            } else if (tariff.periodName === 'Spidslast') {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+            } else {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30';
+            }
+
+            const breakdownEl = document.getElementById('currentPriceBreakdownLine');
+            if (breakdownEl) {
+                const spotNow = state.hourlySpotDkk[currentHour] || 0;
+                breakdownEl.innerHTML = `
+                    <span>Spot: <strong class="text-white">${formatDk(spotNow, 2)}</strong></span>
+                    <span>Vores Elnet: <strong class="text-white">${formatDk(tariff.netDkk, 2)}</strong></span>
+                    <span>Afgift: <strong class="text-white">${formatDk(tariff.energinetDkk + tariff.taxDkk, 2)}</strong></span>
+                `;
+            }
+
+            container.innerHTML = '';
+            prices.forEach((price, h) => {
+                const pct = Math.max(12, Math.round((price / maxVal) * 100));
+                let color = 'bg-sky-500/85 hover:bg-sky-400';
+                if (h >= 0 && h < 6) color = 'bg-emerald-500/85 hover:bg-emerald-400';
+                else if (h >= 17 && h < 21) color = 'bg-rose-500/85 hover:bg-rose-400';
+
+                const ring = h === currentHour ? 'ring-2 ring-white' : (h === state.selectedBarHour ? 'ring-2 ring-amber-400' : '');
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'h-full flex flex-col justify-end items-center focus:outline-none cursor-pointer';
+                btn.addEventListener('click', () => {
+                    state.selectedBarHour = h;
+                    const bd = getTariffForHour(h);
+                    document.getElementById('selectedBarInfo').innerHTML =
+                        `<span class="text-white font-bold">${String(h).padStart(2, '0')}:00: ${formatDk(price, 2)} kr./kWh</span> · ${bd.periodName} (Net ${formatDk(bd.netDkk, 2)} kr)`;
+                    renderChart();
+                });
+
+                const bar = document.createElement('div');
+                bar.className = `w-full rounded-t-md transition-all duration-300 ${color} ${ring}`;
+                bar.style.height = `${pct}%`;
+                btn.appendChild(bar);
+                container.appendChild(btn);
+            });
+
+            updateAdvice(currentHour, prices, minIdx);
+        }
+
+        function updateAdvice(currentHour, prices, minIdx) {
+            const title = document.getElementById('adviceTitle');
+            const text = document.getElementById('adviceText');
+            const wrap = document.getElementById('adviceIconWrapper');
+            const currentPrice = prices[currentHour] || 0;
+            const avgPrice = prices.reduce((a, b) => a + b, 0) / prices.length;
+
+            if (currentHour >= 17 && currentHour < 21) {
+                title.textContent = 'Spidslast (17–21)';
+                title.className = 'text-xs font-bold uppercase tracking-wider text-rose-400';
+                wrap.className = 'p-2.5 rounded-xl bg-rose-500/20 text-rose-400 shrink-0';
+                text.textContent = `Høj nettarif nu (${formatDk(currentPrice, 2)} kr/kWh). Udskyd tungt forbrug til kl. ${String(minIdx).padStart(2, '0')}:00.`;
+            } else if (currentPrice <= avgPrice * 0.9) {
+                title.textContent = 'Godt tidspunkt';
+                title.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400';
+                wrap.className = 'p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0';
+                text.textContent = `Billig strøm nu (${formatDk(currentPrice, 2)} kr/kWh) – oplagt til vask og opvask.`;
+            } else {
+                title.textContent = 'Normal pris';
+                title.className = 'text-xs font-bold uppercase tracking-wider text-amber-400';
+                wrap.className = 'p-2.5 rounded-xl bg-amber-500/20 text-amber-400 shrink-0';
+                text.textContent = `Pris nu: ${formatDk(currentPrice, 2)} kr/kWh. Billigst i dag kl. ${String(minIdx).padStart(2, '0')}:00 (${formatDk(prices[minIdx], 2)} kr).`;
+            }
+        }
+
+        function updatePowerUI() {
+            const currentHour = new Date().getHours();
+            const currentPrice = state.hourlyTotalDkk[currentHour] || 2.15;
+            const avgPrice = state.hourlyTotalDkk.length === 24
+                ? state.hourlyTotalDkk.reduce((a, b) => a + b, 0) / 24
+                : currentPrice;
+
+            const watt = Math.round(state.currentWatt);
+            document.getElementById('currentWattDisplay').textContent = watt.toLocaleString('da-DK');
+            document.getElementById('hourlyCostDisplay').textContent = `${formatDk((watt / 1000) * currentPrice, 2)} kr/t`;
+
+            const pct = Math.min(100, Math.max(4, Math.round((watt / 5000) * 100)));
+            const bar = document.getElementById('wattProgressBar');
+            const badge = document.getElementById('loadLevelBadge');
+
+            if (watt < 1000) {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-emerald-500';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                badge.textContent = 'Lavt forbrug';
+            } else if (watt < 2500) {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-amber-500';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30';
+                badge.textContent = 'Middel forbrug';
+            } else {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-rose-500';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30';
+                badge.textContent = 'Højt forbrug';
+            }
+            bar.style.width = `${pct}%`;
+
+            const slider = document.getElementById('wattSlider');
+            if (slider && document.activeElement !== slider) {
+                slider.value = Math.min(5000, Math.max(100, watt));
+            }
+
+            document.getElementById('todayKwhDisplay').textContent = formatDk(state.todayKwh, 1);
+            document.getElementById('todayCostDisplay').textContent = `${formatDk(state.todayKwh * avgPrice, 2)} kr.`;
+            document.getElementById('monthKwhDisplay').textContent = Math.round(state.monthKwh).toLocaleString('da-DK');
+            document.getElementById('monthCostDisplay').textContent = `${Math.round(state.monthKwh * avgPrice).toLocaleString('da-DK')} kr.`;
+            document.getElementById('monthBudgetLabel').textContent = `Mål: ${state.monthBudgetKwh} kWh`;
+
+            const budgetPct = Math.min(100, Math.round((state.monthKwh / Math.max(1, state.monthBudgetKwh)) * 100));
+            const budgetBar = document.getElementById('monthBudgetBar');
+            budgetBar.style.width = `${budgetPct}%`;
+            budgetBar.className = budgetPct > 90
+                ? 'h-full bg-rose-500 rounded-full transition-all duration-500'
+                : 'h-full bg-blue-500 rounded-full transition-all duration-500';
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clockDisplay').textContent =
+                `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            document.getElementById('dateDisplay').textContent = now.toLocaleDateString('da-DK', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long'
+            });
+        }
+
+        function openSettings() {
+            const modal = document.getElementById('settingsModal');
+            if (!modal) return;
+            document.getElementById('settingPriceMode').value = state.priceMode;
+            document.getElementById('settingSeasonMode').value = state.seasonMode;
+            document.getElementById('settingTodayKwh').value = state.todayKwh.toFixed(1);
+            document.getElementById('settingMonthKwh').value = Math.round(state.monthKwh);
+            document.getElementById('settingMonthBudget').value = state.monthBudgetKwh;
+            modal.classList.remove('is-closed');
+        }
+
+        function closeSettings() {
+            const modal = document.getElementById('settingsModal');
+            if (!modal) return;
+            modal.classList.add('is-closed');
+        }
+
+        function saveSettings() {
+            state.priceMode = document.getElementById('settingPriceMode').value;
+            state.seasonMode = document.getElementById('settingSeasonMode').value;
+            state.todayKwh = Math.max(0, parseFloat(document.getElementById('settingTodayKwh').value) || 0);
+            state.monthKwh = Math.max(0, parseFloat(document.getElementById('settingMonthKwh').value) || 0);
+            state.monthBudgetKwh = Math.max(10, parseInt(document.getElementById('settingMonthBudget').value, 10) || 350);
+
+            try {
+                localStorage.setItem('mit_elforbrug_cfg_v3', JSON.stringify({
+                    priceMode: state.priceMode,
+                    seasonMode: state.seasonMode,
+                    todayKwh: state.todayKwh,
+                    monthKwh: state.monthKwh,
+                    monthBudgetKwh: state.monthBudgetKwh
+                }));
+            } catch (e) {}
+
+            recalcPrices();
+            renderChart();
+            updatePowerUI();
+            closeSettings();
+        }
+
+        function loadSaved() {
+            try {
+                const raw = localStorage.getItem('mit_elforbrug_cfg_v3');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    Object.assign(state, parsed);
+                }
+            } catch (e) {}
+        }
+
+        function handleCsv(event) {
+            const file = event.target.files?.[0];
+            const feedback = document.getElementById('csvFeedback');
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const lines = String(e.target?.result || '').split(/\r?\n/).filter(Boolean);
+                    const days = new Map();
+                    lines.forEach((line) => {
+                        const cols = line.includes(';') ? line.split(';') : line.split(',');
+                        const match = line.match(/(\d{4}-\d{2}-\d{2}|\d{2}[-./]\d{2}[-./]\d{4})/);
+                        if (!match) return;
+                        let key = match[1];
+                        if (/^\d{2}[-./]\d{2}[-./]\d{4}$/.test(key)) {
+                            const p = key.split(/[-./]/);
+                            key = `${p[2]}-${p[1]}-${p[0]}`;
+                        }
+                        for (let i = cols.length - 1; i >= 1; i--) {
+                            const val = cols[i].replace(/["'\s]/g, '').replace(',', '.');
+                            if (/^\d+(\.\d+)?$/.test(val)) {
+                                const num = parseFloat(val);
+                                if (!isNaN(num) && num >= 0 && num < 500) {
+                                    days.set(key, (days.get(key) || 0) + num);
+                                    break;
+                                }
+                            }
+                        }
+                    });
+                    if (!days.size) throw new Error('Ingen forbrugsdata fundet i CSV');
+                    const dates = Array.from(days.keys()).sort();
+                    const lastDay = dates[dates.length - 1];
+                    const monthPrefix = lastDay.slice(0, 7);
+                    let monthSum = 0;
+                    dates.forEach((d) => { if (d.startsWith(monthPrefix)) monthSum += days.get(d) || 0; });
+
+                    state.todayKwh = Math.round((days.get(lastDay) || 0) * 10) / 10;
+                    state.monthKwh = Math.round(monthSum);
+                    document.getElementById('settingTodayKwh').value = state.todayKwh.toFixed(1);
+                    document.getElementById('settingMonthKwh').value = state.monthKwh;
+                    updatePowerUI();
+
+                    if (feedback) {
+                        feedback.classList.remove('hidden');
+                        feedback.className = 'mt-2 text-xs text-emerald-400 font-semibold';
+                        feedback.textContent = `Indlæst: ${formatDk(state.todayKwh, 1)} kWh (${lastDay}) og ${state.monthKwh} kWh i ${monthPrefix}.`;
+                    }
+                } catch (err) {
+                    if (feedback) {
+                        feedback.classList.remove('hidden');
+                        feedback.className = 'mt-2 text-xs text-rose-400';
+                        feedback.textContent = err.message;
+                    }
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function runSelfTest() {
+            const statusEl = document.getElementById('selfTestStatus');
+            const modal = document.getElementById('settingsModal');
+            const isClosed = modal && modal.classList.contains('is-closed');
+            const hasButtons = Boolean(
+                document.getElementById('btnOpenSettings') &&
+                document.getElementById('btnCloseSettingsTop') &&
+                document.getElementById('btnCancelSettings') &&
+                document.getElementById('btnSaveSettings')
+            );
+            const ok = Boolean(isClosed && hasButtons && getTariffForHour(3).periodName === 'Lavlast');
+            if (statusEl) {
+                statusEl.textContent = ok ? 'Selvtest: Bestået' : 'Selvtest: Fejl';
+                statusEl.className = ok ? 'text-[11px] font-semibold text-emerald-400' : 'text-[11px] font-semibold text-rose-400';
+            }
+            return ok;
+        }
+
+        function bindEvents() {
+            document.getElementById('btnOpenSettings').addEventListener('click', openSettings);
+            document.getElementById('btnCloseSettingsTop').addEventListener('click', closeSettings);
+            document.getElementById('btnCancelSettings').addEventListener('click', closeSettings);
+            document.getElementById('btnSaveSettings').addEventListener('click', saveSettings);
+            document.getElementById('csvFileInput').addEventListener('change', handleCsv);
+
+            const modal = document.getElementById('settingsModal');
+            const dialog = document.getElementById('settingsDialogBox');
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeSettings();
+            });
+            dialog.addEventListener('click', (e) => e.stopPropagation());
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeSettings();
+            });
+
+            document.getElementById('btnFullscreen').addEventListener('click', () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                } else if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            });
+
+            const toggleBtn = document.getElementById('toggleSimBtn');
+            toggleBtn.addEventListener('click', () => {
+                state.isSimulating = !state.isSimulating;
+                const knob = document.getElementById('toggleSimKnob');
+                const label = document.getElementById('controlModeLabel');
+                if (state.isSimulating) {
+                    toggleBtn.className = 'relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-blue-600 focus:outline-none cursor-pointer';
+                    knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-6 shadow';
+                    label.textContent = 'Live-simulering (husstand)';
+                } else {
+                    toggleBtn.className = 'relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-gray-600 focus:outline-none cursor-pointer';
+                    knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-1 shadow';
+                    label.textContent = 'Manuel test-tilstand';
+                }
+            });
+
+            document.getElementById('wattSlider').addEventListener('input', (e) => {
+                state.isSimulating = false;
+                state.currentWatt = parseInt(e.target.value, 10) || 500;
+                updatePowerUI();
+            });
+
+            document.querySelectorAll('.preset-watt-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.isSimulating = false;
+                    state.currentWatt = parseInt(btn.dataset.presetWatt, 10) || 500;
+                    updatePowerUI();
+                });
+            });
+        }
+
+        function init() {
+            closeSettings();
+            loadSaved();
+            bindEvents();
+            updateClock();
+            setInterval(updateClock, 1000);
+            loadPrices();
+            runSelfTest();
+
+            setInterval(loadPrices, 15 * 60 * 1000);
+            setInterval(() => {
+                if (!state.isSimulating) return;
+                const delta = Math.round((Math.random() - 0.48) * 90);
+                state.currentWatt = Math.min(3500, Math.max(250, state.currentWatt + delta));
+                updatePowerUI();
+            }, 2500);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    </script>
+</body>
+</html>
