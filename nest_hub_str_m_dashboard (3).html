@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nest Hub Strøm-Dashboard</title>
+    <!-- Tailwind CSS til responsivt layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter for skarp læsbarhed på afstand -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        hubBg: '#0f1115',
+                        hubCard: '#181b22',
+                        hubBorder: '#2a2f3a',
+                        hubHover: '#222630',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Grundlæggende styling til Nest Hub 1024x600 oplevelse */
+        body {
+            background-color: #0f1115;
+            color: #f3f4f6;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Skjul scrollbar på små skærme / Nest Hub */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f1115;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a2f3a;
+            border-radius: 3px;
+        }
+
+        /* Touch-venlig range slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 10px;
+            cursor: pointer;
+            background: #2a2f3a;
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+            border: 2px solid #ffffff;
+        }
+
+        /* Diskret pulserende prik til live-status */
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        .live-dot {
+            animation: pulse-dot 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col justify-between p-3 sm:p-4 max-w-[1280px] mx-auto">
+
+    <!-- ==================== 1. TOP-BAR ==================== -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 shrink-0">
+        <!-- Venstre: Ur og dansk dato -->
+        <div class="flex items-baseline gap-3">
+            <div id="clockDisplay" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white tabular-nums">
+                --:--
+            </div>
+            <div id="dateDisplay" class="text-sm sm:text-base font-medium text-gray-400 capitalize">
+                Indlæser dato...
+            </div>
+        </div>
+
+        <!-- Højre: Priszone-vælger, Status-badge, Indstillinger og Fuld skærm -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Datakilde indikator -->
+            <div id="dataSourceBadge" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-hubCard border border-hubBorder text-xs font-medium text-gray-300">
+                <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+                <span id="apiStatusText">Live DK1 spot</span>
+            </div>
+
+            <!-- Odense / Vores Elnet (Energi Fyn Net) lokations-badge -->
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-hubCard border border-hubBorder text-xs sm:text-sm font-bold text-white shadow-sm">
+                <svg class="w-4 h-4 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+                <span>Odense · Vores Elnet</span>
+            </div>
+
+            <!-- 100% Gratis badge -->
+            <div class="hidden sm:flex items-center px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
+                100 % gratis
+            </div>
+
+            <!-- Aktuel Vores Elnet tarif-periode badge (Lavlast / Højlast / Spidslast) -->
+            <div id="tariffPeriodBadge" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                Højlast
+            </div>
+
+            <!-- Indstillinger knap -->
+            <button onclick="openSettingsModal()" aria-label="Indstillinger" class="p-2.5 sm:p-3 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-gray-200 transition-colors active:scale-95">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+            </button>
+
+            <!-- Fuld skærm knap (til Nest Hub) -->
+            <button onclick="toggleFullscreen()" id="btnFullscreen" aria-label="Fuld skærm" class="flex items-center gap-1.5 px-3 py-2.5 sm:py-3 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-gray-200 text-xs sm:text-sm font-semibold transition-colors active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                </svg>
+                <span class="hidden md:inline">Fuld skærm</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== 2 & 3. HOVEDSEKTION (2 KOLONNER) ==================== -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 flex-1 min-h-0 my-1">
+        
+        <!-- VENSTRE HOVEDKORT: LIGE NU (5 kolonner på desktop/Nest Hub) -->
+        <section class="lg:col-span-5 bg-hubCard border border-hubBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-lg">
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-5 h-5 text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path>
+                        </svg>
+                        <h2 class="text-base sm:text-lg font-bold text-gray-200 uppercase tracking-wider">Lige nu</h2>
+                    </div>
+                    <span id="loadLevelBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        Lavt forbrug
+                    </span>
+                </div>
+
+                <!-- Stort Watt-tal & Timepris -->
+                <div class="flex items-baseline justify-between mt-2 sm:mt-3">
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="currentWattDisplay" class="text-5xl sm:text-6xl font-extrabold text-white tracking-tight tabular-nums">840</span>
+                        <span class="text-xl sm:text-2xl font-bold text-gray-400">W</span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-xs text-gray-400 font-medium">Løbende udgift</div>
+                        <div id="hourlyCostDisplay" class="text-xl sm:text-2xl font-bold text-amber-400 tabular-nums">1,95 kr/t</div>
+                    </div>
+                </div>
+
+                <!-- Visuel Gauge / Progress Bar -->
+                <div class="mt-3 sm:mt-4">
+                    <div class="w-full h-4 bg-hubBg rounded-full overflow-hidden border border-hubBorder p-0.5">
+                        <div id="wattProgressBar" class="h-full rounded-full transition-all duration-500 bg-emerald-500" style="width: 17%;"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-medium text-gray-500 mt-1">
+                        <span>0 W</span>
+                        <span>1.500 W</span>
+                        <span>3.000 W</span>
+                        <span>5.000+ W</span>
+                    </div>
+                </div>
+
+                <!-- Kompakt opdeling af nuværende kWh-pris -->
+                <div id="currentPriceBreakdownLine" class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-hubBg/80 border border-hubBorder/70 text-[11px] text-gray-300 flex items-center justify-between gap-2 truncate">
+                    <span>Indlæser prisopdeling...</span>
+                </div>
+            </div>
+
+            <!-- Kontrolpanel til Live-simulering eller Manuel skyder -->
+            <div class="mt-3 pt-3 border-t border-hubBorder/80">
+                <div class="flex items-center justify-between mb-2">
+                    <span id="controlModeLabel" class="text-xs font-semibold text-gray-300">Live-simulering (husstand)</span>
+                    <button id="toggleSimBtn" onclick="toggleSimulation()" class="relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-blue-600 focus:outline-none" role="switch" aria-checked="true">
+                        <span id="toggleSimKnob" class="inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-6 shadow"></span>
+                    </button>
+                </div>
+
+                <!-- Skyder til manuel test (aktiv når simulering slås fra, eller trækkes direkte) -->
+                <div class="flex items-center gap-3">
+                    <input id="wattSlider" type="range" min="100" max="5000" step="50" value="840" oninput="onManualSliderChange(this.value)" class="w-full">
+                </div>
+                <div class="flex justify-between gap-1.5 mt-2">
+                    <button onclick="setPresetWatt(320)" class="flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95">
+                        Standby (320W)
+                    </button>
+                    <button onclick="setPresetWatt(1450)" class="flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95">
+                        Opvask (1,4kW)
+                    </button>
+                    <button onclick="setPresetWatt(3200)" class="flex-1 py-1.5 px-2 rounded-lg bg-hubBg hover:bg-hubHover border border-hubBorder text-xs font-semibold text-gray-300 transition active:scale-95">
+                        Ovn + Kog (3,2kW)
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- HØJRE HOVEDKORT: ELPRIS LIGE NU & 24-TIMERS GRAF (7 kolonner på desktop/Nest Hub) -->
+        <section class="lg:col-span-7 bg-hubCard border border-hubBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-lg">
+            <!-- Top-række i elpris-kortet -->
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-base sm:text-lg font-bold text-gray-200 uppercase tracking-wider">Odense elpris</h2>
+                        <span id="priceTypeTag" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                            Inkl. Vores Elnet & moms
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="currentPriceDisplay" class="text-4xl sm:text-5xl font-extrabold text-white tracking-tight tabular-nums">--,--</span>
+                        <span class="text-base sm:text-lg font-bold text-gray-400">kr./kWh</span>
+                    </div>
+                </div>
+
+                <!-- Billigste og Dyreste time i dag -->
+                <div class="flex gap-2 sm:gap-3">
+                    <div class="bg-hubBg border border-hubBorder rounded-xl px-3 py-2 text-right">
+                        <div class="text-[11px] font-semibold text-emerald-400 uppercase">Billigst i dag</div>
+                        <div id="cheapestHourDisplay" class="text-sm sm:text-base font-bold text-white tabular-nums">--:-- (--- kr)</div>
+                    </div>
+                    <div class="bg-hubBg border border-hubBorder rounded-xl px-3 py-2 text-right">
+                        <div class="text-[11px] font-semibold text-rose-400 uppercase">Dyrest i dag</div>
+                        <div id="expensiveHourDisplay" class="text-sm sm:text-base font-bold text-white tabular-nums">--:-- (--- kr)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 24-timers Søjlediagram -->
+            <div class="mt-3 flex-1 flex flex-col justify-end min-h-[145px]">
+                <!-- Tooltip / valgt time info ved tryk på søjle -->
+                <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-gray-400 mb-1.5">
+                    <span id="selectedBarInfo" class="font-medium text-gray-300 truncate">Tryk på en søjle for prisopdeling</span>
+                    <div class="flex items-center gap-2.5 text-[11px] shrink-0">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Lavlast</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span> Højlast</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Spids 17–21</span>
+                    </div>
+                </div>
+
+                <!-- Selve søjle-containeren -->
+                <div id="hourlyChartContainer" class="grid grid-cols-24 gap-1 sm:gap-1.5 items-end h-32 sm:h-36 pt-4 pb-1 px-1 bg-hubBg/60 rounded-xl border border-hubBorder/60" style="grid-template-columns: repeat(24, minmax(0, 1fr));">
+                    <!-- Søjler genereres dynamisk via JavaScript -->
+                </div>
+
+                <!-- Time-labels (00, 06, 12, 18, 23) -->
+                <div class="flex justify-between text-[11px] font-semibold text-gray-400 mt-1.5 px-1 tabular-nums">
+                    <span>00</span>
+                    <span>04</span>
+                    <span>08</span>
+                    <span>12</span>
+                    <span>16</span>
+                    <span>20</span>
+                    <span>23</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== 4. BUND-KORT (3 KOMPAKTE BOKSE) ==================== -->
+    <footer class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 shrink-0 pt-1">
+        
+        <!-- Boks 1: I dag -->
+        <div class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex items-center justify-between shadow">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-gray-400">I dag</div>
+                <div class="flex items-baseline gap-2 mt-0.5">
+                    <span id="todayKwhDisplay" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">11,4</span>
+                    <span class="text-sm font-bold text-gray-400">kWh</span>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-xs font-medium text-gray-400">Estimeret pris</div>
+                <div id="todayCostDisplay" class="text-xl sm:text-2xl font-bold text-sky-400 tabular-nums mt-0.5">26,45 kr.</div>
+            </div>
+        </div>
+
+        <!-- Boks 2: Denne måned -->
+        <div class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex flex-col justify-center shadow">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-gray-400">Denne måned</div>
+                    <div class="flex items-baseline gap-2 mt-0.5">
+                        <span id="monthKwhDisplay" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">168</span>
+                        <span class="text-sm font-bold text-gray-400">kWh</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div id="monthCostDisplay" class="text-lg sm:text-xl font-bold text-gray-200 tabular-nums">389 kr.</div>
+                    <div id="monthBudgetLabel" class="text-[11px] font-medium text-gray-400">Mål: 350 kWh</div>
+                </div>
+            </div>
+            <!-- Diskret budget-bar -->
+            <div class="w-full h-1.5 bg-hubBg rounded-full overflow-hidden mt-2">
+                <div id="monthBudgetBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 48%;"></div>
+            </div>
+        </div>
+
+        <!-- Boks 3: Status / Råd -->
+        <div id="adviceCard" class="bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex items-center gap-3 shadow transition-colors">
+            <div id="adviceIconWrapper" class="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <div id="adviceTitle" class="text-xs font-bold uppercase tracking-wider text-emerald-400">Anbefaling</div>
+                <div id="adviceText" class="text-xs sm:text-sm font-semibold text-gray-100 leading-snug mt-0.5 line-clamp-2">
+                    Henter prisdata og analyserer bedste tidspunkt...
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ==================== 5. INDSTILLINGS-MODAL ==================== -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-hubCard border border-hubBorder rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-hubBorder pb-3 mb-4">
+                <h3 class="text-xl font-bold text-white">Indstillinger & Datakilde</h3>
+                <button onclick="closeSettingsModal()" class="p-2 rounded-xl bg-hubBg hover:bg-hubHover text-gray-400 hover:text-white transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-5">
+                <!-- Sektion 1: Vores Elnet (Energi Fyn Net) & OK Tillæg -->
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold uppercase tracking-wider text-blue-400">1. Odense · Vores Elnet (Energi Fyn Net) & OK</h4>
+                        <span class="text-[11px] text-gray-400">2026-satser inkl. moms</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">Visning af elpris</label>
+                            <select id="settingPriceMode" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                                <option value="total">Samlet pris (Spot + net + afgift)</option>
+                                <option value="spot">Kun ren DK1 spotpris (inkl. moms)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">Vores Elnet sæsontarif</label>
+                            <select id="settingSeasonMode" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                                <option value="auto">Auto (Vinter okt–mar / Sommer apr–sep)</option>
+                                <option value="winter">Vintertarif (9,6 / 28,8 / 86,5 øre)</option>
+                                <option value="summer">Sommertarif (9,6 / 14,4 / 37,5 øre)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">OK Elaftale (tillæg inkl. moms)</label>
+                            <select id="settingOkPlan" onchange="onOkPlanChange()" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                                <option value="ok_high">OK El Højt Forbrug (0,0 øre/kWh)</option>
+                                <option value="ok_low">OK El Lavt Forbrug (19,0 øre/kWh)</option>
+                                <option value="custom">Andet / Eget tillæg i øre</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="customSupplierOreRow" class="hidden mt-3 pt-3 border-t border-hubBorder/60 flex items-center justify-between gap-4">
+                        <label class="text-xs font-semibold text-gray-300">Indtast eget elhandler-tillæg (øre/kWh inkl. moms):</label>
+                        <input id="settingSupplierOre" type="number" step="0.5" min="0" max="100" value="0.0" class="w-32 bg-hubCard border border-hubBorder rounded-xl px-3 py-2 text-sm text-white text-right focus:outline-none focus:border-blue-500">
+                    </div>
+                    <p class="text-[11px] text-gray-400 mt-2.5">
+                        Inkluderer fast 2026 Energinet-tarif (14,4 øre/kWh) og 2026 elafgift (1,0 øre/kWh inkl. moms).
+                    </p>
+                </div>
+
+                <!-- Sektion 2: Hent dine rigtige data fra Eloverblik.dk eller Min OK (CSV) -->
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-sm font-bold uppercase tracking-wider text-emerald-400">2. Hent dine egne data (Eloverblik.dk / Min OK)</h4>
+                        <span class="text-[11px] text-emerald-300 font-semibold">Gratis & uden udstyr</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-3">
+                        Log ind på <strong class="text-gray-200">Eloverblik.dk</strong> med MitID → <em class="text-gray-300">API-adgang</em> → opret en <strong class="text-gray-200">Refresh Token</strong> og indsæt den her for at hente dine målerdata automatisk (1–2 dages forsinkelse).
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                        <input id="settingEloverblikToken" type="password" placeholder="Indsæt din Eloverblik Refresh Token..." class="flex-1 bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500">
+                        <button type="button" onclick="fetchEloverblikData(true)" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition shrink-0">
+                            Hent fra Eloverblik
+                        </button>
+                    </div>
+                    <div id="eloverblikFeedback" class="mb-3 text-xs hidden"></div>
+
+                    <!-- CSV-upload fra Min OK eller Eloverblik -->
+                    <div class="pt-3 border-t border-hubBorder/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-semibold text-gray-200">Eller upload CSV-fil fra Min OK / Eloverblik.dk</div>
+                            <div class="text-[11px] text-gray-400">Beregner automatisk seneste døgn og denne måneds kWh</div>
+                        </div>
+                        <label class="cursor-pointer inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-xs font-bold text-gray-200 transition shrink-0">
+                            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                            </svg>
+                            <span>Vælg CSV-fil</span>
+                            <input id="csvFileInput" type="file" accept=".csv,.txt" onchange="handleCsvUpload(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Sektion 3: Aflæst forbrug & Mål (kan rettes manuelt eller udfyldes automatisk ovenfor) -->
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-4">
+                    <h4 class="text-sm font-bold uppercase tracking-wider text-sky-400 mb-3">3. Dagens & månedens kWh-tal</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">Seneste døgn / I dag (kWh)</label>
+                            <input id="settingTodayKwh" type="number" step="0.1" min="0" value="11.4" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">Denne måned (kWh)</label>
+                            <input id="settingMonthKwh" type="number" step="1" min="0" value="168" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-300 mb-1">Månedsbudget (kWh)</label>
+                            <input id="settingMonthBudget" type="number" step="10" min="10" value="350" class="w-full bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sektion 4: Live Datakilde / Webhook (Home Assistant / Elmåler) -->
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-sm font-bold uppercase tracking-wider text-amber-400">4. Live måler på elmåleren (JSON / Home Assistant)</h4>
+                        <span class="text-[11px] text-gray-400">Valgfrit</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-3">
+                        Har du en P1-læser eller Home Assistant, så indtast en lokal URL der returnerer JSON som <code class="text-gray-200">{"watt": 850, "today_kwh": 12.1}</code>.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="settingWebhookUrl" type="url" placeholder="http://homeassistant.local:8123/api/..." class="flex-1 bg-hubCard border border-hubBorder rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500">
+                        <button onclick="testWebhookConnection()" class="px-4 py-2.5 rounded-xl bg-hubCard hover:bg-hubHover border border-hubBorder text-xs font-bold text-gray-200 transition shrink-0">
+                            Test forbindelse
+                        </button>
+                    </div>
+                    <div id="webhookTestFeedback" class="mt-2 text-xs hidden"></div>
+                </div>
+
+                <!-- Sektion 5: Delbart link til Nest Hub -->
+                <div class="bg-hubBg/70 border border-hubBorder rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-sm font-bold uppercase tracking-wider text-purple-400">5. Nest Hub-link & Download HTML-fil</h4>
+                        <span class="text-[11px] text-emerald-300 font-semibold">100 % gratis hosting (GitHub Pages)</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-3">
+                        Download hele appen direkte som en <code class="text-gray-200">index.html</code>-fil med dine nuværende tal indbygget, eller kopiér et delbart Nest Hub-link.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="downloadHtmlFile()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+                            Download index.html
+                        </button>
+                        <button type="button" onclick="copyNestHubShareLink()" class="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white transition">
+                            Kopiér Nest Hub-link
+                        </button>
+                        <span id="shareLinkFeedback" class="text-xs text-emerald-400 font-medium hidden"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gem / Annuller knapper -->
+            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-hubBorder">
+                <button onclick="closeSettingsModal()" class="px-4 py-2.5 rounded-xl bg-hubBg hover:bg-hubHover border border-hubBorder text-sm font-semibold text-gray-300 transition">
+                    Annuller
+                </button>
+                <button onclick="saveSettings()" class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-bold text-white shadow-lg transition">
+                    Gem ændringer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGIK ==================== -->
+    <script>
+        /**
+         * Faste 2026-satser for Odense / Vores Elnet (tidl. Energi Fyn Net, netområde 543)
+         * Alle beløb er angivet i kr./kWh INKL. 25% moms
+         */
+        const VORES_ELNET_2026 = {
+            energinetDkk: 0.144,   // Energinet transmissions- og systemtarif (14,4 øre/kWh inkl. moms)
+            elafgiftDkk: 0.010,    // Elafgift 2026 (0,8 øre ekskl. moms = 1,0 øre/kWh inkl. moms)
+            winter: {              // Oktober – marts
+                low: 0.096,        // Lavlast kl. 00–06 (9,6 øre)
+                high: 0.288,       // Højlast kl. 06–17 og 21–24 (28,8 øre)
+                peak: 0.865        // Spidslast kl. 17–21 (86,5 øre)
+            },
+            summer: {              // April – september
+                low: 0.096,        // Lavlast kl. 00–06 (9,6 øre)
+                high: 0.144,       // Højlast kl. 06–17 og 21–24 (14,4 øre)
+                peak: 0.375        // Spidslast kl. 17–21 (37,5 øre)
+            }
+        };
+
+        /**
+         * Global applikationstilstand (State) skræddersyet til Odense (DK1)
+         */
+        const state = {
+            priceArea: 'DK1',          // Odense ligger i DK1 (Vestdanmark)
+            priceMode: 'total',        // 'total' (samlet inkl. Vores Elnet + afgift + moms) eller 'spot'
+            seasonMode: 'auto',        // 'auto', 'winter' eller 'summer'
+            okPlan: 'ok_high',         // 'ok_high' (0 øre), 'ok_low' (19 øre) eller 'custom'
+            supplierMarkupDkk: 0.00,   // OK / elhandler-tillæg i kr./kWh inkl. moms
+            currentWatts: 840,         // Aktuelt forbrug i Watt
+            isSimulating: true,        // Om watt-forbruget svinger automatisk
+            todayKwh: 11.4,            // Dagens forbrug i kWh
+            monthKwh: 168.0,           // Månedens forbrug i kWh
+            monthBudgetKwh: 350,       // Månedligt mål i kWh
+            eloverblikToken: '',       // Refresh Token fra Eloverblik.dk
+            dataSourceLabel: '',       // F.eks. 'Eloverblik.dk' eller 'Min OK CSV'
+            webhookUrl: '',            // Valgfri URL til Home Assistant / lokal måler
+            hourlyPrices: [],          // Array af 24 objekter med komplet prisopdeling
+            selectedBarHour: null,     // Hvilken time brugeren evt. har trykket på i grafen
+            usingFallbackPrices: false // Om vi bruger fallback-data fremfor live API
+        };
+
+        // Danske ugedage og måneder til top-baren
+        const DANISH_DAYS = ['Søndag', 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag'];
+        const DANISH_MONTHS = ['jan.', 'feb.', 'mar.', 'apr.', 'maj', 'jun.', 'jul.', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'];
+
+        /**
+         * Hjælpefunktion til dansk talformatering (komma som decimal)
+         */
+        function formatDkNumber(num, decimals = 2) {
+            return num.toFixed(decimals).replace('.', ',');
+        }
+
+        /**
+         * Afgør om Vores Elnet kører Vinter- eller Sommertarif (okt–mar = vinter, apr–sep = sommer)
+         */
+        function getEffectiveSeason() {
+            if (state.seasonMode === 'winter' || state.seasonMode === 'summer') {
+                return state.seasonMode;
+            }
+            const month = new Date().getMonth(); // 0 = jan, 3 = apr, 8 = sep, 9 = okt
+            return (month >= 3 && month <= 8) ? 'summer' : 'winter';
+        }
+
+        /**
+         * Returnerer Vores Elnet tarif-info (sats, periode-navn og niveau) for en given time (0..23)
+         */
+        function getVoresElnetPeriodInfo(hour) {
+            const season = getEffectiveSeason();
+            const rates = VORES_ELNET_2026[season];
+
+            if (hour >= 0 && hour < 6) {
+                return {
+                    level: 'low',
+                    label: 'Lavlast 00–06',
+                    shortLabel: 'Lavlast',
+                    netTariffDkk: rates.low,
+                    season
+                };
+            } else if (hour >= 17 && hour < 21) {
+                return {
+                    level: 'peak',
+                    label: 'Spidslast 17–21',
+                    shortLabel: 'Spidslast',
+                    netTariffDkk: rates.peak,
+                    season
+                };
+            } else {
+                return {
+                    level: 'high',
+                    label: 'Højlast',
+                    shortLabel: 'Højlast',
+                    netTariffDkk: rates.high,
+                    season
+                };
+            }
+        }
+
+        /**
+         * Indlæs gemte indstillinger fra localStorage hvis de findes
+         */
+        function loadSavedState() {
+            try {
+                // Indlæs evt. indstillinger fra URL-hash (#cfg=...), så Nest Hub kan åbne med dine tal
+                const hash = window.location.hash || '';
+                if (hash.startsWith('#cfg=')) {
+                    const encoded = decodeURIComponent(hash.slice(5));
+                    const fromUrl = JSON.parse(atob(encoded));
+                    Object.assign(state, fromUrl);
+                    state.priceArea = 'DK1';
+                }
+
+                const saved = localStorage.getItem('nesthub_odense_vores_elnet_v1');
+                if (saved && !hash.startsWith('#cfg=')) {
+                    const parsed = JSON.parse(saved);
+                    Object.assign(state, parsed);
+                    state.priceArea = 'DK1'; // Fasthold DK1 for Odense
+                }
+            } catch (err) {
+                console.warn('Kunne ikke indlæse gemte indstillinger:', err);
+            }
+        }
+
+        /**
+         * Gem indstillinger i localStorage
+         */
+        function persistState() {
+            try {
+                const toSave = {
+                    priceMode: state.priceMode,
+                    seasonMode: state.seasonMode,
+                    okPlan: state.okPlan,
+                    supplierMarkupDkk: state.supplierMarkupDkk,
+                    todayKwh: state.todayKwh,
+                    monthKwh: state.monthKwh,
+                    monthBudgetKwh: state.monthBudgetKwh,
+                    eloverblikToken: state.eloverblikToken,
+                    dataSourceLabel: state.dataSourceLabel,
+                    webhookUrl: state.webhookUrl,
+                    isSimulating: state.isSimulating
+                };
+                localStorage.setItem('nesthub_odense_vores_elnet_v1', JSON.stringify(toSave));
+            } catch (err) {
+                console.warn('Kunne ikke gemme indstillinger:', err);
+            }
+        }
+
+        /**
+         * 1. OPDATER UR, DANSK DATO OG AKTUEL TARIF-BADGE I TOPBAR
+         */
+        function updateClock() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const clockEl = document.getElementById('clockDisplay');
+            if (clockEl) {
+                clockEl.textContent = `${hours}:${minutes}`;
+            }
+
+            const dayName = DANISH_DAYS[now.getDay()];
+            const dateNum = now.getDate();
+            const monthName = DANISH_MONTHS[now.getMonth()];
+            const dateEl = document.getElementById('dateDisplay');
+            if (dateEl) {
+                dateEl.textContent = `${dayName} d. ${dateNum}. ${monthName}`;
+            }
+
+            updateTopbarTariffBadge(now.getHours());
+        }
+
+        /**
+         * Opdaterer tarif-periodens farvekodede badge i topbaren
+         */
+        function updateTopbarTariffBadge(hour) {
+            const badge = document.getElementById('tariffPeriodBadge') || document.getElementById('headerTariffBadge');
+            if (!badge) return;
+            const info = getVoresElnetPeriodInfo(hour);
+
+            badge.textContent = info.label;
+            if (info.level === 'low') {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+            } else if (info.level === 'peak') {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+            } else {
+                badge.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+            }
+        }
+
+        /**
+         * 2. HENT LIVE DK1 ELPRISER FRA ENERGI DATA SERVICE (MED FALLBACK)
+         */
+        async function fetchElectricityPrices() {
+            const url = `https://api.energidataservice.dk/dataset/Elspotprices?limit=48&filter=%7B%22PriceArea%22:[%22DK1%22]%7D&sort=HourUTC%20DESC`;
+
+            const statusDot = document.getElementById('apiStatusDot');
+            const statusText = document.getElementById('apiStatusText');
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP fejl: ${response.status}`);
+                const data = await response.json();
+
+                if (!data.records || data.records.length === 0) {
+                    throw new Error('Ingen prisdata modtaget');
+                }
+
+                // Map de seneste 24 timer (00-23) baseret på lokal dansk tid (HourDK)
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const hourMap = new Map();
+
+                data.records.forEach(rec => {
+                    const datePart = rec.HourDK.slice(0, 10);
+                    const hourInt = parseInt(rec.HourDK.slice(11, 13), 10);
+                    // SpotPriceDKK er pr. MWh -> divider med 1000 for kr./kWh ekskl. moms
+                    const spotKr = (rec.SpotPriceDKK !== null ? rec.SpotPriceDKK : (rec.SpotPriceEUR * 7.45)) / 1000;
+
+                    if (!hourMap.has(hourInt) || datePart === todayStr) {
+                        hourMap.set(hourInt, spotKr);
+                    }
+                });
+
+                const processed = [];
+                for (let h = 0; h < 24; h++) {
+                    const rawSpot = hourMap.has(h) ? hourMap.get(h) : 0.72;
+                    processed.push(buildHourPriceObject(h, rawSpot));
+                }
+
+                state.hourlyPrices = processed;
+                state.usingFallbackPrices = false;
+                statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot';
+                statusText.textContent = 'Live DK1 spot';
+            } catch (error) {
+                console.warn('Henter fallback-elpriser for Odense/DK1:', error);
+                state.hourlyPrices = generateFallbackPrices();
+                state.usingFallbackPrices = true;
+                statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                statusText.textContent = 'Estimeret DK1 spot';
+            }
+
+            renderElectricitySection();
+            updatePowerAndCostUI();
+        }
+
+        /**
+         * Bygger et samlet pris-objekt for én time i Odense (Vores Elnet + 2026 afgifter + moms)
+         */
+        function buildHourPriceObject(hour, spotExVat) {
+            // Spotpris inkl. 25% dansk moms
+            const spotDkk = Math.max(0, spotExVat * 1.25);
+
+            // Vores Elnet (Energi Fyn Net) timedifferentieret nettarif inkl. moms
+            const periodInfo = getVoresElnetPeriodInfo(hour);
+            const netTariffDkk = periodInfo.netTariffDkk;
+
+            // Energinet (14,4 øre) + Elafgift 2026 (1,0 øre) + OK/elhandler-tillæg
+            const taxesAndFeesDkk = VORES_ELNET_2026.energinetDkk + VORES_ELNET_2026.elafgiftDkk + state.supplierMarkupDkk;
+
+            const totalDkk = spotDkk + netTariffDkk + taxesAndFeesDkk;
+
+            return {
+                hour,
+                spotDkk,
+                netTariffDkk,
+                taxesAndFeesDkk,
+                totalDkk,
+                tariffLevel: periodInfo.level,
+                tariffLabel: periodInfo.shortLabel,
+                activePrice: state.priceMode === 'total' ? totalDkk : spotDkk
+            };
+        }
+
+        /**
+         * Realistiske DK1 spotpriser (ekskl. moms) som fallback
+         */
+        function generateFallbackPrices() {
+            const baseSpotCurve = [
+                0.36, 0.32, 0.29, 0.28, 0.31, 0.46,
+                0.76, 1.02, 1.12, 0.94, 0.82, 0.76,
+                0.71, 0.73, 0.81, 0.98, 1.32, 1.78,
+                1.86, 1.58, 1.18, 0.88, 0.65, 0.47
+            ];
+
+            return baseSpotCurve.map((spot, hour) => buildHourPriceObject(hour, spot));
+        }
+
+        /**
+         * 3. RENDER ELPRIS-SEKTION, SØJLEDIAGRAM OG ODENSE-RÅDGIVNING
+         */
+        function renderElectricitySection() {
+            if (!state.hourlyPrices.length) return;
+
+            // Genberegn alle timesatser (hvis brugeren har ændret sæsontarif, OK-tillæg eller visning)
+            state.hourlyPrices = state.hourlyPrices.map(item => {
+                const spotExVat = item.spotDkk / 1.25;
+                return buildHourPriceObject(item.hour, spotExVat);
+            });
+
+            const currentHour = new Date().getHours();
+            const currentHourObj = state.hourlyPrices[currentHour] || state.hourlyPrices[0];
+
+            // Opdater visning af aktuel elpris i højre kort
+            document.getElementById('currentPriceDisplay').textContent = formatDkNumber(currentHourObj.activePrice, 2);
+            const seasonLabel = getEffectiveSeason() === 'winter' ? 'Vinter' : 'Sommer';
+            document.getElementById('priceTypeTag').textContent = state.priceMode === 'total'
+                ? `Vores Elnet (${seasonLabel}) + moms`
+                : 'Ren DK1 spot (inkl. moms)';
+
+            // Opdater prisopdelingslinjen i venstre kort ("Lige nu")
+            const breakdownEl = document.getElementById('currentPriceBreakdownLine');
+            if (breakdownEl) {
+                breakdownEl.innerHTML = `
+                    <span class="font-semibold text-white shrink-0">${formatDkNumber(currentHourObj.totalDkk, 2)} kr/kWh:</span>
+                    <span class="truncate text-gray-400">Spot ${formatDkNumber(currentHourObj.spotDkk, 2)} + Net ${formatDkNumber(currentHourObj.netTariffDkk, 2)} + Afgift/OK ${formatDkNumber(currentHourObj.taxesAndFeesDkk, 2)}</span>
+                `;
+            }
+
+            // Find billigste og dyreste time i døgnet
+            let cheapest = state.hourlyPrices[0];
+            let expensive = state.hourlyPrices[0];
+
+            state.hourlyPrices.forEach(p => {
+                if (p.activePrice < cheapest.activePrice) cheapest = p;
+                if (p.activePrice > expensive.activePrice) expensive = p;
+            });
+
+            document.getElementById('cheapestHourDisplay').textContent =
+                `kl. ${String(cheapest.hour).padStart(2, '0')} (${formatDkNumber(cheapest.activePrice, 2)} kr)`;
+            document.getElementById('expensiveHourDisplay').textContent =
+                `kl. ${String(expensive.hour).padStart(2, '0')} (${formatDkNumber(expensive.activePrice, 2)} kr)`;
+
+            // Tegn 24 søjler
+            const container = document.getElementById('hourlyChartContainer');
+            container.innerHTML = '';
+
+            const maxPrice = Math.max(...state.hourlyPrices.map(p => p.activePrice), 0.5);
+            const minPrice = Math.min(...state.hourlyPrices.map(p => p.activePrice));
+            const range = Math.max(maxPrice - minPrice, 0.2);
+
+            state.hourlyPrices.forEach(item => {
+                const normalized = (item.activePrice - minPrice) / range;
+                const heightPercent = Math.round(18 + normalized * 82);
+                const isCurrent = item.hour === currentHour;
+
+                // Farvekodning efter Vores Elnet tarif-periode (Lavlast = grøn, Højlast = sky, Spids 17-21 = rød)
+                let barColorClass = 'bg-sky-500/85 hover:bg-sky-400';
+                if (item.tariffLevel === 'low') {
+                    barColorClass = 'bg-emerald-500/85 hover:bg-emerald-400';
+                } else if (item.tariffLevel === 'peak') {
+                    barColorClass = 'bg-rose-500/85 hover:bg-rose-400';
+                }
+
+                const activeRingClass = isCurrent
+                    ? 'ring-2 ring-white ring-offset-2 ring-offset-hubBg brightness-125'
+                    : 'opacity-85 hover:opacity-100';
+
+                const barBtn = document.createElement('button');
+                barBtn.type = 'button';
+                barBtn.setAttribute('aria-label', `Klokken ${item.hour}: ${formatDkNumber(item.activePrice, 2)} kr. pr. kWh`);
+                barBtn.className = `w-full rounded-t-md transition-all duration-300 cursor-pointer relative group ${barColorClass} ${activeRingClass}`;
+                barBtn.style.height = `${heightPercent}%`;
+
+                barBtn.onclick = () => {
+                    state.selectedBarHour = item.hour;
+                    const startStr = String(item.hour).padStart(2, '0') + ':00';
+                    const endStr = String((item.hour + 1) % 24).padStart(2, '0') + ':00';
+                    document.getElementById('selectedBarInfo').innerHTML =
+                        `<span class="text-white font-bold">Kl. ${startStr}–${endStr}:</span> <span class="text-amber-300 font-bold">${formatDkNumber(item.totalDkk, 2)} kr</span> <span class="text-gray-400">(Spot ${formatDkNumber(item.spotDkk, 2)} + Net ${formatDkNumber(item.netTariffDkk, 2)} + Afg. ${formatDkNumber(item.taxesAndFeesDkk, 2)})</span>`;
+                };
+
+                container.appendChild(barBtn);
+            });
+
+            // Opdater smart anbefaling i bundkortet
+            updateSmartAdvice(currentHourObj, cheapest, maxPrice, minPrice);
+        }
+
+        /**
+         * Opdaterer status/råd-boksen nederst til højre baseret på Vores Elnet spidslast og DK1 pris
+         */
+        function updateSmartAdvice(currentObj, cheapestObj, maxPrice, minPrice) {
+            const hour = currentObj.hour;
+            const range = Math.max(maxPrice - minPrice, 0.2);
+            const relativeLevel = (currentObj.activePrice - minPrice) / range;
+
+            const adviceCard = document.getElementById('adviceCard');
+            const iconWrap = document.getElementById('adviceIconWrapper');
+            const titleEl = document.getElementById('adviceTitle');
+            const textEl = document.getElementById('adviceText');
+
+            if (currentObj.tariffLevel === 'peak') {
+                const netOre = Math.round(currentObj.netTariffDkk * 1000) / 10;
+                adviceCard.className = 'bg-hubCard border border-rose-500/40 rounded-2xl px-4 py-3 flex items-center gap-3 shadow transition-colors';
+                iconWrap.className = 'p-2.5 rounded-xl bg-rose-500/20 text-rose-400 shrink-0';
+                iconWrap.innerHTML = `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
+                titleEl.className = 'text-xs font-bold uppercase tracking-wider text-rose-400';
+                titleEl.textContent = 'Vores Elnet Spidslast (17–21)';
+                textEl.textContent = `Høj nettarif (${formatDkNumber(netOre, 1)} øre/kWh). Udskyd vask og opvask til kl. ${String(cheapestObj.hour).padStart(2, '0')}:00.`;
+            } else if (currentObj.tariffLevel === 'low' || relativeLevel <= 0.35) {
+                adviceCard.className = 'bg-hubCard border border-emerald-500/40 rounded-2xl px-4 py-3 flex items-center gap-3 shadow transition-colors';
+                iconWrap.className = 'p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0';
+                iconWrap.innerHTML = `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                titleEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400';
+                titleEl.textContent = currentObj.tariffLevel === 'low' ? 'Lavlast i Odense (9,6 øre net)' : 'Billig strøm i Odense';
+                textEl.textContent = 'Rigtig godt tidspunkt at køre opvaskemaskine, vaskemaskine eller oplade elbil.';
+            } else {
+                adviceCard.className = 'bg-hubCard border border-hubBorder rounded-2xl px-4 py-3 flex items-center gap-3 shadow transition-colors';
+                iconWrap.className = 'p-2.5 rounded-xl bg-sky-500/20 text-sky-400 shrink-0';
+                iconWrap.innerHTML = `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                titleEl.className = 'text-xs font-bold uppercase tracking-wider text-sky-400';
+                titleEl.textContent = 'Vores Elnet Højlast';
+                textEl.textContent = `Billigst i døgnet kl. ${String(cheapestObj.hour).padStart(2, '0')}:00 (${formatDkNumber(cheapestObj.activePrice, 2)} kr./kWh inkl. nettarif).`;
+            }
+        }
+
+        /**
+         * 4. OPDATER EFFEKTFORBRUG (WATT), GAUGE OG BUND-NØGLETAL
+         */
+        function updatePowerAndCostUI() {
+            const watts = Math.round(state.currentWatts);
+            document.getElementById('currentWattDisplay').textContent = watts.toLocaleString('da-DK');
+            document.getElementById('wattSlider').value = Math.min(5000, Math.max(100, watts));
+
+            // Farveindikator og badge for belastning (Grøn < 1200W, Gul 1200-2600W, Rød > 2600W)
+            const bar = document.getElementById('wattProgressBar');
+            const badge = document.getElementById('loadLevelBadge');
+            const pct = Math.min(100, Math.max(3, (watts / 5000) * 100));
+            bar.style.width = `${pct}%`;
+
+            if (watts < 1200) {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-emerald-500';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                badge.textContent = 'Lavt forbrug';
+            } else if (watts <= 2600) {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-amber-400';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                badge.textContent = 'Moderat forbrug';
+            } else {
+                bar.className = 'h-full rounded-full transition-all duration-500 bg-rose-500';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30';
+                badge.textContent = 'Højt forbrug';
+            }
+
+            // Beregn nuværende timepris i kr/t ud fra aktuel Odense elpris
+            const currentHour = new Date().getHours();
+            const currentPrice = state.hourlyPrices[currentHour]?.activePrice || 1.85;
+            const hourlyCost = (watts / 1000) * currentPrice;
+            document.getElementById('hourlyCostDisplay').textContent = `${formatDkNumber(hourlyCost, 2)} kr/t`;
+
+            // Opdater bundkort: I dag & Denne måned
+            const avgDayPrice = state.hourlyPrices.length
+                ? state.hourlyPrices.reduce((sum, p) => sum + p.activePrice, 0) / state.hourlyPrices.length
+                : currentPrice;
+
+            const todayCost = state.todayKwh * avgDayPrice;
+            const monthCost = state.monthKwh * avgDayPrice;
+
+            document.getElementById('todayKwhDisplay').textContent = formatDkNumber(state.todayKwh, 1);
+            document.getElementById('todayCostDisplay').textContent = `${formatDkNumber(todayCost, 2)} kr.`;
+
+            document.getElementById('monthKwhDisplay').textContent = Math.round(state.monthKwh).toLocaleString('da-DK');
+            document.getElementById('monthCostDisplay').textContent = `${Math.round(monthCost).toLocaleString('da-DK')} kr.`;
+            document.getElementById('monthBudgetLabel').textContent = `Mål: ${state.monthBudgetKwh} kWh`;
+
+            const budgetPct = Math.min(100, Math.round((state.monthKwh / Math.max(1, state.monthBudgetKwh)) * 100));
+            const budgetBar = document.getElementById('monthBudgetBar');
+            budgetBar.style.width = `${budgetPct}%`;
+            budgetBar.className = budgetPct > 90
+                ? 'h-full bg-rose-500 rounded-full transition-all duration-500'
+                : 'h-full bg-blue-500 rounded-full transition-all duration-500';
+        }
+
+        /**
+         * Toggle Live-simulering til/fra
+         */
+        function toggleSimulation() {
+            state.isSimulating = !state.isSimulating;
+            updateSimulationToggleUI();
+            persistState();
+        }
+
+        function updateSimulationToggleUI() {
+            const btn = document.getElementById('toggleSimBtn');
+            const knob = document.getElementById('toggleSimKnob');
+            const label = document.getElementById('controlModeLabel');
+
+            if (state.isSimulating) {
+                btn.className = 'relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-blue-600 focus:outline-none';
+                btn.setAttribute('aria-checked', 'true');
+                knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-6 shadow';
+                label.textContent = state.webhookUrl ? 'Live data (Custom endpoint)' : 'Live-simulering (husstand)';
+            } else {
+                btn.className = 'relative inline-flex h-7 w-12 items-center rounded-full transition-colors bg-gray-600 focus:outline-none';
+                btn.setAttribute('aria-checked', 'false');
+                knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white transition-transform translate-x-1 shadow';
+                label.textContent = 'Manuel test-tilstand';
+            }
+        }
+
+        /**
+         * Når brugeren trækker i Watt-skyderen manuelt
+         */
+        function onManualSliderChange(val) {
+            if (state.isSimulating) {
+                state.isSimulating = false;
+                updateSimulationToggleUI();
+            }
+            state.currentWatts = Number(val);
+            updatePowerAndCostUI();
+        }
+
+        /**
+         * Hurtigvalg-knapper under skyderen (Standby, Opvask, Ovn)
+         */
+        function setPresetWatt(watts) {
+            state.isSimulating = false;
+            updateSimulationToggleUI();
+            state.currentWatts = watts;
+            updatePowerAndCostUI();
+        }
+
+        /**
+         * Realistisk live-loop (kører hvert 2.5 sekund)
+         * Enten henter den fra custom webhook URL eller laver naturlige udsving i husstanden
+         */
+        async function runLiveDataTick() {
+            if (!state.isSimulating) return;
+
+            // Hvis brugeren har konfigureret et custom JSON endpoint (f.eks. Home Assistant)
+            if (state.webhookUrl) {
+                try {
+                    const res = await fetch(state.webhookUrl);
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (typeof json.watt === 'number') state.currentWatts = json.watt;
+                        if (typeof json.today_kwh === 'number') state.todayKwh = json.today_kwh;
+                        if (typeof json.month_kwh === 'number') state.monthKwh = json.month_kwh;
+                        updatePowerAndCostUI();
+                        return;
+                    }
+                } catch (e) {
+                    console.warn('Fejl ved kald til custom endpoint:', e);
+                }
+            }
+
+            // Simuler realistiske små udsving (køleskab, cirkulationspumpe, standby)
+            const delta = Math.floor(Math.random() * 130) - 65; // -65W til +65W
+            let nextWatts = state.currentWatts + delta;
+            // Hold simuleringen inden for et naturligt spænd omkring nuværende niveau
+            nextWatts = Math.max(240, Math.min(3800, nextWatts));
+            state.currentWatts = nextWatts;
+
+            // Læg det lille kWh-forbrug for 2,5 sekunder til dagens og månedens tæller
+            // (accelereret en smule for visuel effekt ved demo, svarende til ca. 10x realtid)
+            const kwhIncrement = (state.currentWatts / 1000) * (2.5 / 3600) * 10;
+            state.todayKwh += kwhIncrement;
+            state.monthKwh += kwhIncrement;
+
+            updatePowerAndCostUI();
+        }
+
+        /**
+         * 5. INDSTILLINGS-MODAL LOGIK
+         */
+        function onOkPlanChange() {
+            const plan = document.getElementById('settingOkPlan').value;
+            const customRow = document.getElementById('customSupplierOreRow');
+            const oreInput = document.getElementById('settingSupplierOre');
+
+            if (plan === 'ok_high') {
+                customRow.classList.add('hidden');
+                oreInput.value = '0.0';
+            } else if (plan === 'ok_low') {
+                customRow.classList.add('hidden');
+                oreInput.value = '19.0';
+            } else {
+                customRow.classList.remove('hidden');
+            }
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settingPriceMode').value = state.priceMode;
+            document.getElementById('settingSeasonMode').value = state.seasonMode;
+            document.getElementById('settingOkPlan').value = state.okPlan || 'ok_high';
+            document.getElementById('settingSupplierOre').value = (state.supplierMarkupDkk * 100).toFixed(1);
+            onOkPlanChange();
+            document.getElementById('settingTodayKwh').value = state.todayKwh.toFixed(1);
+            document.getElementById('settingMonthKwh').value = Math.round(state.monthKwh);
+            document.getElementById('settingMonthBudget').value = state.monthBudgetKwh;
+            document.getElementById('settingEloverblikToken').value = state.eloverblikToken || '';
+            document.getElementById('settingWebhookUrl').value = state.webhookUrl || '';
+            document.getElementById('eloverblikFeedback').classList.add('hidden');
+            document.getElementById('webhookTestFeedback').classList.add('hidden');
+
+            const modal = document.getElementById('settingsModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSettings() {
+            state.priceMode = document.getElementById('settingPriceMode').value;
+            state.seasonMode = document.getElementById('settingSeasonMode').value;
+            state.okPlan = document.getElementById('settingOkPlan').value;
+            const supplierOre = Math.max(0, parseFloat(document.getElementById('settingSupplierOre').value) || 0);
+            state.supplierMarkupDkk = supplierOre / 100;
+            state.todayKwh = Math.max(0, parseFloat(document.getElementById('settingTodayKwh').value) || 0);
+            state.monthKwh = Math.max(0, parseFloat(document.getElementById('settingMonthKwh').value) || 0);
+            state.monthBudgetKwh = Math.max(10, parseInt(document.getElementById('settingMonthBudget').value, 10) || 350);
+            state.eloverblikToken = document.getElementById('settingEloverblikToken').value.trim();
+            state.webhookUrl = document.getElementById('settingWebhookUrl').value.trim();
+
+            persistState();
+            updateClock();
+            updateSimulationToggleUI();
+            renderElectricitySection();
+            updatePowerAndCostUI();
+            closeSettingsModal();
+        }
+
+        /**
+         * Genererer og kopierer et link med dine nuværende dashboard-indstillinger til udklipsholderen
+         */
+        function copyNestHubShareLink() {
+            const feedback = document.getElementById('shareLinkFeedback');
+            try {
+                const payload = {
+                    priceMode: document.getElementById('settingPriceMode').value,
+                    seasonMode: document.getElementById('settingSeasonMode').value,
+                    okPlan: document.getElementById('settingOkPlan').value,
+                    supplierMarkupDkk: (Math.max(0, parseFloat(document.getElementById('settingSupplierOre').value) || 0)) / 100,
+                    todayKwh: Math.max(0, parseFloat(document.getElementById('settingTodayKwh').value) || 0),
+                    monthKwh: Math.max(0, parseFloat(document.getElementById('settingMonthKwh').value) || 0),
+                    monthBudgetKwh: Math.max(10, parseInt(document.getElementById('settingMonthBudget').value, 10) || 350),
+                    webhookUrl: document.getElementById('settingWebhookUrl').value.trim()
+                };
+                const encoded = encodeURIComponent(btoa(JSON.stringify(payload)));
+                const baseUrl = window.location.href.split('#')[0];
+                const shareUrl = `${baseUrl}#cfg=${encoded}`;
+
+                const tempInput = document.createElement('input');
+                tempInput.value = shareUrl;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+
+                if (feedback) {
+                    feedback.classList.remove('hidden');
+                    feedback.className = 'text-xs text-emerald-400 font-semibold';
+                    feedback.textContent = 'Nest Hub-link kopieret! Sæt det ind i din browser eller TinyURL.';
+                }
+            } catch (err) {
+                if (feedback) {
+                    feedback.classList.remove('hidden');
+                    feedback.className = 'text-xs text-rose-400 font-medium';
+                    feedback.textContent = 'Kunne ikke kopiere link automatisk.';
+                }
+            }
+        }
+
+        /**
+         * Downloader en komplet index.html-fil med brugerens valgte indstillinger indlejret
+         */
+        function downloadHtmlFile() {
+            const feedback = document.getElementById('shareLinkFeedback');
+            try {
+                const payload = {
+                    priceMode: document.getElementById('settingPriceMode').value,
+                    seasonMode: document.getElementById('settingSeasonMode').value,
+                    okPlan: document.getElementById('settingOkPlan').value,
+                    supplierMarkupDkk: (Math.max(0, parseFloat(document.getElementById('settingSupplierOre').value) || 0)) / 100,
+                    todayKwh: Math.max(0, parseFloat(document.getElementById('settingTodayKwh').value) || 0),
+                    monthKwh: Math.max(0, parseFloat(document.getElementById('settingMonthKwh').value) || 0),
+                    monthBudgetKwh: Math.max(10, parseInt(document.getElementById('settingMonthBudget').value, 10) || 350),
+                    webhookUrl: document.getElementById('settingWebhookUrl').value.trim()
+                };
+
+                const encodedCfg = encodeURIComponent(btoa(JSON.stringify(payload)));
+                const cloneDoc = document.documentElement.cloneNode(true);
+                const clonedModal = cloneDoc.querySelector('#settingsModal');
+                if (clonedModal) {
+                    clonedModal.classList.add('hidden');
+                    clonedModal.classList.remove('flex');
+                }
+                let htmlContent = '<!DOCTYPE html>\n' + cloneDoc.outerHTML;
+
+                // Sørg for at den downloadede fil automatisk åbner med dine valgte tal i URL-hash'et
+                const autoHashScript = `<script>if (!window.location.hash) { window.location.replace(window.location.pathname + window.location.search + '#cfg=${encodedCfg}'); }<\/script>`;
+                htmlContent = htmlContent.replace('</body>', `${autoHashScript}\n</body>`);
+
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'index.html';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                if (feedback) {
+                    feedback.classList.remove('hidden');
+                    feedback.className = 'text-xs text-emerald-400 font-semibold';
+                    feedback.textContent = 'index.html er downloadet med dine valgte indstillinger!';
+                }
+            } catch (err) {
+                if (feedback) {
+                    feedback.classList.remove('hidden');
+                    feedback.className = 'text-xs text-rose-400 font-medium';
+                    feedback.textContent = `Kunne ikke downloade filen: ${err.message}`;
+                }
+            }
+        }
+
+        /**
+         * Parser en CSV-fil eksporteret fra Min OK eller Eloverblik.dk og opdaterer dine tal
+         */
+        function handleCsvUpload(event) {
+            const file = event.target.files?.[0];
+            const feedback = document.getElementById('eloverblikFeedback');
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const text = String(e.target?.result || '');
+                    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                    const dailyTotals = new Map();
+
+                    // Understøtter både semikolon (dansk Excel/OK/Eloverblik) og komma
+                    lines.forEach(line => {
+                        const cols = line.includes(';') ? line.split(';') : line.split(',');
+                        if (cols.length < 2) return;
+
+                        // Find dato (f.eks. 2026-12-10 eller 10-12-2026 eller 10.12.2026)
+                        const dateMatch = line.match(/(\d{4}-\d{2}-\d{2}|\d{2}[-./]\d{2}[-./]\d{4})/);
+                        if (!dateMatch) return;
+
+                        let dateKey = dateMatch[1];
+                        if (/^\d{2}[-./]\d{2}[-./]\d{4}$/.test(dateKey)) {
+                            const parts = dateKey.split(/[-./]/);
+                            dateKey = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                        }
+
+                        // Find kWh-værdi i kolonnerne (typisk sidste eller næstsidste tal-kolonne)
+                        for (let i = cols.length - 1; i >= 1; i--) {
+                            const cleaned = cols[i].replace(/["'\s]/g, '').replace(',', '.');
+                            if (/^\d+(\.\d+)?$/.test(cleaned)) {
+                                const kwhVal = parseFloat(cleaned);
+                                if (!isNaN(kwhVal) && kwhVal >= 0 && kwhVal < 500) {
+                                    dailyTotals.set(dateKey, (dailyTotals.get(dateKey) || 0) + kwhVal);
+                                    break;
+                                }
+                            }
+                        }
+                    });
+
+                    if (dailyTotals.size === 0) {
+                        throw new Error('Kunne ikke genkende dato- og kWh-kolonner i filen.');
+                    }
+
+                    // Sorter datoer kronologisk
+                    const sortedDates = Array.from(dailyTotals.keys()).sort();
+                    const latestDate = sortedDates[sortedDates.length - 1];
+                    const latestDayKwh = dailyTotals.get(latestDate) || 0;
+
+                    // Summer alle dage fra den seneste måneds-prefix (YYYY-MM)
+                    const activeMonthPrefix = latestDate.slice(0, 7);
+                    let monthSum = 0;
+                    sortedDates.forEach(d => {
+                        if (d.startsWith(activeMonthPrefix)) {
+                            monthSum += dailyTotals.get(d) || 0;
+                        }
+                    });
+
+                    state.todayKwh = Math.round(latestDayKwh * 10) / 10;
+                    state.monthKwh = Math.round(monthSum);
+                    state.dataSourceLabel = 'Min OK / Eloverblik CSV';
+
+                    document.getElementById('settingTodayKwh').value = state.todayKwh.toFixed(1);
+                    document.getElementById('settingMonthKwh').value = state.monthKwh;
+
+                    persistState();
+                    updatePowerAndCostUI();
+
+                    if (feedback) {
+                        feedback.classList.remove('hidden');
+                        feedback.className = 'mb-3 text-xs text-emerald-400 font-semibold';
+                        feedback.textContent = `CSV indlæst! Seneste døgn (${latestDate}): ${formatDkNumber(state.todayKwh, 1)} kWh · Måned (${activeMonthPrefix}): ${state.monthKwh} kWh.`;
+                    }
+                } catch (err) {
+                    if (feedback) {
+                        feedback.classList.remove('hidden');
+                        feedback.className = 'mb-3 text-xs text-rose-400 font-medium';
+                        feedback.textContent = `Fejl ved læsning af CSV: ${err.message}`;
+                    }
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        /**
+         * Tester forbindelse til et brugerdefineret JSON-endpoint
+         */
+        async function testWebhookConnection() {
+            const urlInput = document.getElementById('settingWebhookUrl').value.trim();
+            const feedback = document.getElementById('webhookTestFeedback');
+            feedback.classList.remove('hidden');
+
+            if (!urlInput) {
+                feedback.className = 'mt-2 text-xs text-amber-400 font-medium';
+                feedback.textContent = 'Indtast en gyldig URL først.';
+                return;
+            }
+
+            feedback.className = 'mt-2 text-xs text-gray-300 font-medium';
+            feedback.textContent = 'Tester forbindelse...';
+
+            try {
+                const response = await fetch(urlInput);
+                if (!response.ok) throw new Error(`Status ${response.status}`);
+                const data = await response.json();
+                feedback.className = 'mt-2 text-xs text-emerald-400 font-semibold';
+                feedback.textContent = `Forbindelse OK! Modtog data: ${JSON.stringify(data).slice(0, 80)}`;
+            } catch (err) {
+                feedback.className = 'mt-2 text-xs text-rose-400 font-medium';
+                feedback.textContent = `Kunne ikke oprette forbindelse (${err.message}). Tjek URL og CORS-indstillinger.`;
+            }
+        }
+
+        /**
+         * Fuld skærm toggle (ideelt når siden vises på en Nest Hub)
+         */
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.warn('Fuld skærm ikke tilgængelig:', err);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        /**
+         * INITIALISERING VED OPSTART
+         */
+        function initDashboard() {
+            loadSavedState();
+            updateClock();
+            setInterval(updateClock, 1000);
+
+            updateSimulationToggleUI();
+            fetchElectricityPrices();
+
+            // Opdater elpriser automatisk hvert 15. minut
+            setInterval(fetchElectricityPrices, 15 * 60 * 1000);
+
+            // Kør live watt-simulering / datapolling hvert 2.5 sekund
+            setInterval(runLiveDataTick, 2500);
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', initDashboard);
+        } else {
+            initDashboard();
+        }
+    </script>
+</body>
+</html>
